@@ -14,6 +14,18 @@ The checks, and where each one's inputs live:
             snapshot of every line's decision. Exit 1: a case failed. Exit 2:
             the snapshot moved and nobody has accepted it. Needs audio-ingest's
             build/reports, which are not in git, so it runs on the Mac only.
+  fit       audio-ingest/scripts/check_fit.py -- no Sanskrit under a row is
+            text the speaker never said. Gemini can write a quotation that is
+            not in the audio; the forced aligner then crams it into a fraction
+            of a second at near-zero scores. Fails on that fit under any row;
+            checks its own controls first (three inventions HV heard as absent,
+            one real chant) and exits 3 if they stop separating. Needs
+            build/aligned, so Mac only.
+  fold      sharadapeetham/tests/check_fold.py --js preview/index.html -- the
+            preview's search fold (loose(), cut from the page and run in node)
+            and shloka_setu's keys, against the one shared list of spellings
+            that must and must not match. Mac only for now: it needs
+            shloka_setu's uncommitted indic_to_slp1, which CI cannot check out.
   site      ./refresh.py --check -- every internal link resolves, and every
             count agrees with itself across the pages and the door.
   pages     purana-atlas/atlas_regress.py --repo . -- every page loaded at phone
@@ -37,6 +49,7 @@ UP = os.path.dirname(HERE)
 AUDIO = os.path.join(UP, 'audio-ingest')
 ATLAS = os.path.join(UP, 'purana-atlas')
 SHARADA_PY = os.path.join(UP, 'sharadapeetham', 'myenv', 'bin', 'python')
+AUDIO_PY = os.path.join(AUDIO, 'myenv', 'bin', 'python')   # has aksharamukha, which check_fit romanises with
 
 
 def step(name, argv, cwd, needs):
@@ -84,6 +97,11 @@ def main():
     if not a.site:
         steps.append(('cases', [SHARADA_PY, 'scripts/quotes_cases.py'], AUDIO,
                       [AUDIO, SHARADA_PY]))
+        steps.append(('fit', [AUDIO_PY, 'scripts/check_fit.py'], AUDIO,
+                      [os.path.join(AUDIO, 'scripts', 'check_fit.py'), AUDIO_PY]))
+        fold = os.path.join(UP, 'sharadapeetham', 'tests', 'check_fold.py')
+        steps.append(('fold', [SHARADA_PY, fold, '--js', os.path.join(HERE, 'preview', 'index.html')],
+                      HERE, [fold, SHARADA_PY]))
     steps.append(('site', [sys.executable, 'refresh.py', '--check'], HERE, []))
     harness = os.path.join(ATLAS, 'atlas_regress.py')
     steps.append(('pages', [sys.executable, harness, '--repo', HERE], ATLAS, [harness]))
