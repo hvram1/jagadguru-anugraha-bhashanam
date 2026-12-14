@@ -89,7 +89,9 @@ main{padding-bottom:calc(var(--tabs-h) + var(--dock-h) + 28px)}
 .portrait .frame{aspect-ratio:4/5; border-radius:8px; border:1.5px dashed var(--faint); background:var(--sunk); display:grid;
   place-content:center; text-align:center; gap:4px; padding:16px; color:var(--muted); font-size:14px}
 .portrait .frame small{font-size:12px; color:var(--faint)}
-.portrait figcaption{text-align:center; color:var(--accent); font-weight:600; font-size:14.5px}
+.portrait figcaption{text-align:center; color:var(--accent); font-weight:600; font-size:14.5px; display:grid; gap:4px}
+.jg-title{margin:30px auto 0; font-size:18px; font-weight:600; color:var(--accent); text-wrap:balance}
+.moment .who{font-size:12px; color:var(--muted)}
 .hero h1{margin:0; display:grid; gap:2px; text-wrap:balance}
 /* अनुग्रहभाषणानुक्रमणिका is one word with no break point. At 24px it just
    fit a phone in the Mac's Devanāgarī font and stood 55px past the edge in
@@ -320,8 +322,14 @@ const fmtDate = iso => { const [y, m, d] = iso.split('-').map(Number); return d 
 const pref = (k, d) => { try { const v = localStorage.getItem('anukramanika-' + k); return v == null ? d : v; } catch (e) { return d; } };
 const setPref = (k, v) => { try { localStorage.setItem('anukramanika-' + k, v); } catch (e) {} };
 const JG = {'bharati-tirtha':'Jagadguru Śrī Bhāratī Tīrtha Mahāsvāmin','vidhushekhara-bharati':'Jagadguru Śrī Vidhuśekhara Bhāratī Mahāsvāmin'};
-const LANG = {tamil:'Tamil', kannada:'Kannada', sanskrit:'Sanskrit'};
-const ytLink = (t, s) => 'https://www.youtube.com/watch?v=' + t.yt + (s ? '&t=' + Math.floor(s) + 's' : '');
+const JG_SHORT = {'bharati-tirtha':'Śrī Bhāratī Tīrtha','vidhushekhara-bharati':'Śrī Vidhuśekhara Bhāratī'};
+const JG_ORDER = ['bharati-tirtha', 'vidhushekhara-bharati'];
+const LANG = {tamil:'Tamil', kannada:'Kannada', telugu:'Telugu', hindi:'Hindi', sanskrit:'Sanskrit'};
+/* A talk cut from a longer sabhā recording carries `off`: where the talk begins
+   in the video. Every time on this page is on the talk's own clock; only what
+   is said to YouTube adds it. */
+const vt = (t, s) => (s || 0) + (t.off || 0);
+const ytLink = (t, s) => 'https://www.youtube.com/watch?v=' + t.yt + (s || t.off ? '&t=' + Math.floor(vt(t, s)) + 's' : '');
 
 /* ================================================================ scripts
    Verses are stored in Devanagari and shown in the reader's chosen script.
@@ -389,7 +397,21 @@ function loose(latin){
   return s.replace(/([kgcjtdpbs])h/g, '$1').replace(/ee/g, 'i').replace(/oo/g, 'u').replace(/w/g, 'v').replace(/x/g, 'ks')
           .replace(/gn|gy/g, 'jn').replace(/n(?=[^aeiouy])/g, 'm').replace(/(.)\1+/g, '$1');
 }
-const coarse = k => k.replace(/ri|ru/g, 'r').replace(/g/g, 'k').replace(/d/g, 't').replace(/b/g, 'p').replace(/[js]/g, 'c').replace(/(.)\1+/g, '$1');
+/* Every key a verse is found under. ṛ is typed three ways: ṛ and ri reach
+   loose()'s own key, which spells it ri; a verse with ṛ in it gets a second key
+   with ṛ as plain r, for "yadrsi", "krsna". Not ri->r everywhere: that made
+   "hari" "har" -- under the 4-letter floor, and inside "hara" (2026-11-17,
+   measured on this page's own search). Checked by
+   sharadapeetham/tests/check_fold.py, which calls this function. */
+function verseKeys(deva){
+  const i = toIAST(deva), ks = [loose(i)];
+  if (/[ṛṝ]/.test(i)) ks.push(loose(i.replace(/ṛ|ṝ/g, 'r')));
+  return ks;
+}
+// jn = kn: loose() turns every gn into jn (so "gnana" finds jñāna), which
+// makes अग्नि "ajni", while Tamil writes அக்னி "akni". Done on jn BEFORE s and j
+// merge into c: as cn it also caught स्नानं (sn -> cn -> kn) for ஞான.
+const coarse = k => k.replace(/ri|ru/g, 'r').replace(/g/g, 'k').replace(/d/g, 't').replace(/b/g, 'p').replace(/jn/g, 'kn').replace(/[js]/g, 'c').replace(/(.)\1+/g, '$1');
 const TQ = {'க':'k','ங':'n','ச':'c','ஜ':'j','ஞ':'n','ட':'t','ண':'n','த':'t','ந':'n','ன':'n','ப':'p','ம':'m','ய':'y','ர':'r','ற':'r',
   'ல':'l','ள':'l','ழ':'l','வ':'v','ஶ':'s','ஷ':'s','ஸ':'s','ஹ':'h'};
 const TQV = {'அ':'a','ஆ':'a','இ':'i','ஈ':'i','உ':'u','ஊ':'u','எ':'e','ஏ':'e','ஐ':'ai','ஒ':'o','ஓ':'o','ஔ':'au'};
@@ -398,7 +420,10 @@ function tamilToLatin(s){
   s = s.replace(/[²³⁴0-9]/g, ''); let o = '';
   for (let i = 0; i < s.length; i++){
     const c = s[i];
-    if (TQ[c]){ const n = s[i+1]; if (n === '்'){ o += TQ[c]; i++; } else if (TQS[n]){ o += TQ[c] + TQS[n]; i++; } else o += TQ[c] + 'a'; }
+    // ஞ before a vowel is jña: Sanskrit has no ñ before a vowel outside ज्ञ,
+    // and Tamil writes ज्ञान as ஞான. Before a pulli (பஞ்ச) it stays ñ.
+    if (TQ[c]){ const n = s[i+1], b = c === 'ஞ' && n !== '்' ? 'jn' : TQ[c];
+      if (n === '்'){ o += b; i++; } else if (TQS[n]){ o += b + TQS[n]; i++; } else o += b + 'a'; }
     else if (TQV[c]) o += TQV[c];
   }
   return o;
@@ -414,7 +439,7 @@ function index(){
     let v = by.get(id);
     if (!v){ v = {id, name: r.name, name_deva: r.name_deva, group: r.group, group_deva: r.group_deva, kind: r.kind, said: r.said,
                   text: r.text || r.heard, keys: r.keys || [], at: []};
-      v.k = loose(toIAST(r.text || '')) + '|' + loose(toIAST(r.heard)); v.kc = coarse(v.k); by.set(id, v); VERSES.push(v); }
+      v.k = [...verseKeys(r.text || ''), ...verseKeys(r.heard)].join('|'); v.kc = coarse(v.k); by.set(id, v); VERSES.push(v); }
     v.at.push({t, r});
   }
   const m = new Map(), dv = new Map();
@@ -458,7 +483,7 @@ const Player = (() => {
   function load(t, s, auto){
     const prev = talk; talk = t; Dock.show(); emit();
     if (!ready){ pending = {t, s, auto}; api(); return; }
-    const start = Math.max(0, Math.floor(s || 0));
+    const start = Math.max(0, Math.floor(vt(t, s)));
     if (!yt){
       yt = new YT.Player('yt', {videoId: t.yt, playerVars: Object.assign({start, autoplay: auto ? 1 : 0, playsinline: 1, rel: 0}, /^https?:/.test(location.origin) ? {origin: location.origin} : {}),
         events: {onReady: e => { if (auto) e.target.playVideo(); emit(); },
@@ -472,10 +497,10 @@ const Player = (() => {
     load, sub: f => subs.add(f),
     get talk(){ return talk; },
     playing: () => state === 'playing' || state === 'buffering',
-    time: () => (yt && yt.getCurrentTime) ? yt.getCurrentTime() : 0,
+    time: () => (yt && yt.getCurrentTime && talk) ? Math.max(0, yt.getCurrentTime() - (talk.off || 0)) : 0,
     play(){ if (yt && yt.playVideo) yt.playVideo(); },
     pause(){ if (yt && yt.pauseVideo) yt.pauseVideo(); },
-    seek(s){ if (yt && yt.seekTo){ yt.seekTo(s, true); yt.playVideo(); } },
+    seek(s){ if (yt && yt.seekTo && talk){ yt.seekTo(vt(talk, s), true); yt.playVideo(); } },
     stop(){ if (yt && yt.stopVideo) yt.stopVideo(); talk = null; emit(); },
   };
 })();
@@ -553,13 +578,14 @@ function verseRow(v, opt){
   if (!v.name) b.appendChild(el('div', 'heard', 'As heard in the recording; a word may be slightly off.'));
   if (!opt.talk){
     const ms = el('div', 'moments');
-    const talksN = new Set(v.at.map(x => x.t.key)).size;
+    const talksN = new Set(v.at.filter(x => !opt.jg || x.t.jagadguru === opt.jg).map(x => x.t.key)).size;
     ms.appendChild(el('span', 'lbl', talksN > 1 ? 'Chanted in ' + talksN + ' talks' : 'Chanted in'));
-    for (const x of v.at){
+    for (const x of v.at.filter(x => !opt.jg || x.t.jagadguru === opt.jg)){
       const m = el('button', 'moment num'); m.dataset.k = x.t.key; m.dataset.s = x.r.start;
       m.appendChild(el('span', null, x.t.n ? 'Vedānta ' + x.t.n : x.t.label));
+      m.appendChild(el('span', 'who', JG_SHORT[x.t.jagadguru]));
       m.appendChild(el('span', 'when', '▶ ' + mmss(x.r.start)));
-      m.setAttribute('aria-label', 'Play ' + x.t.label + ' at ' + mmss(x.r.start));
+      m.setAttribute('aria-label', 'Play ' + x.t.label + ', ' + JG_SHORT[x.t.jagadguru] + ', at ' + mmss(x.r.start));
       m.onclick = () => Player.load(x.t, x.r.start, true);
       ms.appendChild(m);
     }
@@ -597,7 +623,7 @@ function talkItem(t, mixed){
   if (pending(t)) m.appendChild(el('span', 'chip pending', pending(t) + ' not yet named'));
   if (mixed && t.series === 'vl') m.appendChild(el('span', 'chip series', 'Vedānta ' + t.n + ' of 15'));
   if (t.language !== 'tamil') m.appendChild(el('span', 'chip lang', LANG[t.language]));
-  if (t.jagadguru !== 'bharati-tirtha') m.appendChild(el('span', 'chip lang', 'Śrī Vidhuśekhara Bhāratī'));
+  if (mixed) m.appendChild(el('span', 'chip lang', JG_SHORT[t.jagadguru]));
   a.appendChild(m);
   return li;
 }
@@ -606,9 +632,9 @@ function viewTalks(){
   const pv = wrap('preview'); pv.appendChild(el('b', null, 'Design preview'));
   pv.appendChild(el('span', null, 'Laid out after Sacred Writings of the Jagadguru. Not a publication of the maṭha.'));
   const h = wrap('hero');
-  const fig = el('figure', 'portrait'); const fr = el('div', 'frame'); fr.appendChild(el('span', null, 'Photograph of the Jagadguru'));
+  const fig = el('figure', 'portrait'); const fr = el('div', 'frame'); fr.appendChild(el('span', null, 'Photographs of the Jagadgurus'));
   fr.appendChild(el('small', null, 'to be provided by the maṭha')); fig.appendChild(fr);
-  fig.appendChild(el('figcaption', null, 'Jagadguru Śrī Bhāratī Tīrtha Mahāsvāmin')); h.appendChild(fig);
+  const cap = el('figcaption'); JG_ORDER.forEach(k => cap.appendChild(el('span', null, JG[k]))); fig.appendChild(cap); h.appendChild(fig);
   const tx = el('div');
   const h1 = el('h1'); h1.appendChild(el('span', 'd', 'अनुग्रहभाषणानुक्रमणिका')); h1.appendChild(el('span', 'i', 'Anugraha Bhāṣaṇa Anukramaṇikā')); tx.appendChild(h1);
   tx.appendChild(el('p', 'lede', 'In every talk the Jagadguru brings a verse of the Gītā, a line of Śaṅkara’s bhāṣya or a śloka from the Purāṇas into what he is saying. This index names each one, and plays the recording from the moment it is chanted.'));
@@ -641,10 +667,19 @@ function viewTalks(){
     const nd = TALKS.filter(t => !t.date).sort((a, b) => a.label.localeCompare(b.label));
     if (nd.length) group('', 'Date not given', 'the video’s description names no day', nd, true);
   } else {
-    const ab = TALKS.filter(t => t.series === 'ab').sort((a, b) => a.label.localeCompare(b.label));
-    const vl = TALKS.filter(t => t.series === 'vl').sort((a, b) => a.n - b.n);
-    group('अनुग्रहभाषणम्', 'Anugraha Bhāṣaṇam', 'by place', ab);
-    group('वेदान्तः', 'Vedānta', 'fifteen talks, in order', vl);
+    // Jagadguru first; under each, a yātrā leg by leg in route order, then the
+    // talks that belong to no leg by place, then the Vedānta series.
+    for (const j of JG_ORDER){
+      const mine = TALKS.filter(t => t.jagadguru === j); if (!mine.length) continue;
+      const jh = wrap('jg-title'); jh.setAttribute('role', 'heading'); jh.setAttribute('aria-level', '2'); jh.textContent = JG[j];
+      const legs = new Map();
+      for (const t of mine.filter(t => t.leg).sort((a, b) => (a.date || '').localeCompare(b.date || ''))){ if (!legs.has(t.leg)) legs.set(t.leg, []); legs.get(t.leg).push(t); }
+      for (const [leg, list] of legs) group('', leg, 'in the order given', list);
+      const ab = mine.filter(t => t.series === 'ab' && !t.leg).sort((a, b) => a.label.localeCompare(b.label));
+      const vl = mine.filter(t => t.series === 'vl').sort((a, b) => a.n - b.n);
+      if (ab.length) group('अनुग्रहभाषणम्', 'Anugraha Bhāṣaṇam', 'by place', ab);
+      if (vl.length) group('वेदान्तः', 'Vedānta', 'fifteen talks, in order', vl);
+    }
   }
   foot();
 }
@@ -655,10 +690,19 @@ function viewFind(){
   const inp = el('input'); inp.id = 'q'; inp.type = 'search'; inp.enterKeyHint = 'search'; inp.autocomplete = 'off'; inp.spellcheck = false;
   inp.placeholder = 'A verse’s words, or a work: karmanye · கர்மண்யே · Gita 2.47'; inp.value = query;
   box.append(lab, inp);
+  // Whose talks to look in. Both by default; the choice is kept, like the script.
+  let jg = pref('jagadguru', 'both'); if (jg !== 'both' && !JG[jg]) jg = 'both';
+  const bar = wrap('bar'); bar.setAttribute('role', 'group'); bar.setAttribute('aria-label', 'Whose talks to search');
+  bar.appendChild(el('span', 'lbl', 'Chanted by'));
+  const segs = [['both', 'Both Jagadgurus'], ...JG_ORDER.map(k => [k, JG_SHORT[k]])].map(([k, l]) => {
+    const b = el('button', 'seg', l); b.dataset.jg = k; b.setAttribute('aria-pressed', String(k === jg));
+    b.onclick = () => { jg = k; setPref('jagadguru', k); segs.forEach(x => x.setAttribute('aria-pressed', String(x.dataset.jg === k))); draw(); };
+    bar.appendChild(b); return b; });
   const out = wrap();
   const draw = () => {
     out.replaceChildren();
-    const res = search(query);
+    const only = jg === 'both' ? null : jg;
+    const all = search(query), res = all && (only ? all.filter(v => v.at.some(x => x.t.jagadguru === only)) : all);
     if (!res){
       out.appendChild(el('p', 'status', 'Type any part of a verse, in any spelling or script, or a work and its place. For example:'));
       const tr = el('div', 'tries');
@@ -668,8 +712,11 @@ function viewFind(){
       const w = el('a', null, 'Or browse the works he quotes →'); w.href = '#works'; out.appendChild(w);
       return;
     }
-    out.appendChild(el('p', 'status', res.length ? (res.length === 1 ? 'One verse' : res.length + ' verses') : 'No verse found. Try fewer words, or the opening of the verse.'));
-    const ul = el('ul', 'verses'); res.slice(0, 80).forEach(v => ul.appendChild(verseRow(v, {}))); out.appendChild(ul);
+    const by = only ? ' chanted by ' + JG_SHORT[only] : '';
+    const elsewhere = only && all.length > res.length ? ' · ' + (all.length - res.length) + ' more chanted only by the other Jagadguru' : '';
+    out.appendChild(el('p', 'status', res.length ? (res.length === 1 ? 'One verse' : res.length + ' verses') + by + elsewhere
+      : (only && all.length ? 'No verse' + by + '. ' + (all.length === 1 ? 'One verse' : all.length + ' verses') + ' with these words chanted by the other Jagadguru.' : 'No verse found. Try fewer words, or the opening of the verse.')));
+    const ul = el('ul', 'verses'); res.slice(0, 80).forEach(v => ul.appendChild(verseRow(v, {jg: only}))); out.appendChild(ul);
   };
   let deb = null;
   inp.oninput = () => { query = inp.value; draw(); clearTimeout(deb); deb = setTimeout(() => replace(query ? 'find/' + encodeURIComponent(query) : 'find'), 400); };
